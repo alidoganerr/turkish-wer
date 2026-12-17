@@ -28,6 +28,8 @@ python3 turkish_wer.py example/ref.txt example/hyp.txt
 
 Written together or apart: 3 cases, 6 errors; WER without them 4.0%
 Errors involving digits: 1
+Substitutions 5, deletions 3, insertions 0
+Same first three letters, different ending: 1 of 2 substitutions outside spacing
 
 Most common substitutions:
     1  3te -> üçte
@@ -68,7 +70,11 @@ CER is computed after all steps, on the lines as printed, so spaces count as cha
 
 Words written together or apart. ASR output often writes `sen de` as `sende`, `bir şey` as `birşey`, `eder misiniz` as `edermisiniz`, or the other way round. These are not normalized, because `sende` can also be a correct word. Instead the script finds error runs where the letters match and only the spaces moved, counts them, and gives the WER you would get without them. A case is one space added or dropped; it usually costs two errors in WER, a substitution plus a deletion or insertion.
 
-Numbers. `3'te` against `üçte` is an error here, and the script only counts how many errors have a digit on one side. This count and the spacing count can overlap. If you want numbers spelled out before scoring, run both files through [trnorm](https://github.com/ysdede/trnorm) first.
+Wrong endings. Turkish words are a stem plus suffixes, and a recognizer often gets the stem right and the ending wrong: `kitabı` as `kitap`, `şeyiyle` as `şeyle`. The script counts substitutions where both words start with the same three letters, leaving out the ones already counted as spacing and words with digits. It's a rough count: unrelated words can share a start (`kalem`, `kalp`), and a stem shorter than three letters (`ev`, `eve`) is missed.
+
+The substitution, deletion and insertion counts cover every error left after the steps, spacing cases included, so they add up to the last WER row. With `--json` they are under `kinds`, and the ending count is under `same_start`.
+
+Numbers. `3'te` against `üçte` is an error here, and the script only counts how many errors have a digit on one side. This count can overlap with the spacing count. If you want numbers spelled out before scoring, run both files through [trnorm](https://github.com/ysdede/trnorm) first.
 
 ## Tests
 

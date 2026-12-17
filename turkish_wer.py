@@ -15,7 +15,7 @@ import sys
 import unicodedata
 from collections import Counter
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 APOSTROPHES = "'’‘`´ʼ"
 CIRCUMFLEX = str.maketrans("âîûÂÎÛ", "aiuAIU")
@@ -205,6 +205,20 @@ def number_errors(ops):
     return sum(op != "ok" and (has_digit(r) or has_digit(h)) for op, r, h in ops)
 
 
+SAME_START = 3
+
+
+def same_start(ref_word, hyp_word):
+    """True when the two words begin with the same three letters. Turkish
+    adds suffixes to the end of a stem, so a substitution like "kitabı" ->
+    "kitap" or "toplantıya" -> "toplantı" is often the right word with the
+    wrong ending. Unrelated words can share a start too ("kalem", "kalp").
+    Words with digits are left out: "2026" -> "2027" is not a suffix."""
+    if has_digit(ref_word) or has_digit(hyp_word):
+        return False
+    return ref_word[:SAME_START] == hyp_word[:SAME_START]
+
+
 def read_lines(path):
     """Lines of a UTF-8 file (a BOM is fine), without trailing blank lines."""
     try:
@@ -246,6 +260,7 @@ def evaluate(refs, hyps, steps=STEP_NAMES):
 
     # what is left after the last step
     subs, spacing_cases, spacing_ops, number_ops, char_errs, chars = Counter(), 0, 0, 0, 0, 0
+    kinds, same_ops, other_subs = Counter(), 0, 0
     per_line = []
     for n, (r, h) in enumerate(zip(refs, hyps), 1):
         rn, hn = " ".join(tokens(normalize(r, done))), " ".join(tokens(normalize(h, done)))
@@ -255,8 +270,11 @@ def evaluate(refs, hyps, steps=STEP_NAMES):
         spacing_ops += len(spaced)
         number_ops += number_errors(ops)
         for k, (op, rw, hw) in enumerate(ops):
+            kinds[op] += 1
             if op == "sub" and k not in spaced:
                 subs[(rw, hw)] += 1
+                other_subs += 1
+                same_ops += same_start(rw, hw)
         char_errs += edit_distance(rn, hn)
         chars += len(rn)
         e = errors(ops)
@@ -272,6 +290,8 @@ def evaluate(refs, hyps, steps=STEP_NAMES):
         "spacing": {"cases": spacing_cases, "errors": spacing_ops,
                     "wer_without": (final - spacing_ops) / rows[-1]["words"]},
         "numbers": {"errors": number_ops},
+        "kinds": {"substitutions": kinds["sub"], "deletions": kinds["del"], "insertions": kinds["ins"]},
+        "same_start": {"errors": same_ops, "of": other_subs},
         "top_substitutions": [{"ref": a, "hyp": b, "count": k} for (a, b), k in subs.most_common(10)],
         "worst_lines": sorted(per_line, key=lambda x: -x["errors"])[:10],
     }
@@ -293,6 +313,12 @@ def print_report(res, show, out):
     print("Written together or apart: %d cases, %d errors; WER without them %s"
           % (sp["cases"], sp["errors"], pct(sp["wer_without"])), file=out)
     print("Errors involving digits: %d" % res["numbers"]["errors"], file=out)
+    k = res["kinds"]
+    print("Substitutions %d, deletions %d, insertions %d"
+          % (k["substitutions"], k["deletions"], k["insertions"]), file=out)
+    ss = res["same_start"]
+    print("Same first three letters, different ending: %d of %d substitutions outside spacing"
+          % (ss["errors"], ss["of"]), file=out)
     if res["top_substitutions"]:
         print("", file=out)
         print("Most common substitutions:", file=out)

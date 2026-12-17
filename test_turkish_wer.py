@@ -112,6 +112,26 @@ class EvaluateTest(unittest.TestCase):
         subs = {(s["ref"], s["hyp"]) for s in res["top_substitutions"]}
         self.assertIn(("3te", "üçte"), subs)
         self.assertNotIn(("de", "sende"), subs)
+        k = res["kinds"]
+        self.assertEqual(k["substitutions"] + k["deletions"] + k["insertions"],
+                         res["steps"][-1]["errors"])
+        self.assertEqual(res["same_start"], {"errors": 1, "of": 2})
+
+    def test_kinds(self):
+        res = tw.evaluate(["bir iki üç", "bir üç", "bir iki"], ["bir üç", "bir iki üç", "bir beş"])
+        self.assertEqual(res["kinds"], {"substitutions": 1, "deletions": 1, "insertions": 1})
+
+    def test_same_start(self):
+        def same(ref, hyp):
+            return tw.evaluate([ref], [hyp])["same_start"]["errors"]
+        self.assertEqual(same("kitabı getirdim", "kitap getirdim"), 1)
+        self.assertEqual(same("toplantıya geç kaldım", "toplantı geç kaldım"), 1)
+        self.assertEqual(same("kalem aldım", "masa aldım"), 0)
+        # two letters are too few to call it the same stem
+        self.assertEqual(same("eve gittim", "evde gittim"), 0)
+        # "sen de" read as "sende" is counted as spacing, not here
+        self.assertEqual(same("sen de gel", "sende gel"), 0)
+        self.assertEqual(same("2026 yılı", "2027 yılı"), 0)
 
     def test_identical(self):
         res = tw.evaluate(["Iğdır'a gittim."], ["ığdıra gittim"])
@@ -148,6 +168,7 @@ class CliTest(unittest.TestCase):
         code = tw.main(self.files(["Sen de gel."], ["sende gel"]), out)
         self.assertEqual(code, 0)
         self.assertIn("Written together or apart: 1 cases", out.getvalue())
+        self.assertIn("Substitutions 1, deletions 1, insertions 0", out.getvalue())
 
     def test_json(self):
         out = io.StringIO()
@@ -155,6 +176,7 @@ class CliTest(unittest.TestCase):
         res = json.loads(out.getvalue())
         self.assertEqual(res["steps"][-1]["errors"], 0)
         self.assertEqual(res["steps"][-2]["errors"], 1)
+        self.assertEqual(res["same_start"], {"errors": 0, "of": 0})
 
     def test_some_steps(self):
         out = io.StringIO()
